@@ -41,9 +41,9 @@ curl http://localhost:8083/actuator/health
 
 ### Obtener Token para ATM
 ```bash
-curl -X POST http://localhost:8084/auth/token \
+curl -X POST http://localhost:8083/auth/token \
   -H "Content-Type: application/json" \
-  -d '{"username":"atm","password":"atm123"}'
+  -d '{"user":"atm","channel":"atm"}'
 ```
 
 ### Usar Token en Requests
@@ -57,7 +57,7 @@ curl -H "Authorization: Bearer <TOKEN>" \
 ### 💰 **Consulta de Balance**
 ```bash
 # Balance crítico para operaciones ATM
-GET /atm/accounts/{accountId}/balance
+GET /atm/accounts/{accountNumber}/balance
 
 # Respuesta mínima y crítica:
 {
@@ -68,77 +68,20 @@ GET /atm/accounts/{accountId}/balance
 }
 ```
 
-### 🔐 **Validación de PIN**
+### � **Historial de Transacciones**
 ```bash
-# Validar PIN para operaciones
-POST /atm/accounts/{accountId}/validate-pin
-Content-Type: application/json
+# Transacciones de la cuenta para ATM
+GET /atm/accounts/{accountNumber}/transactions
 
-{
-  "pin": "1234"
-}
-
-# Respuesta:
-{
-  "valid": true,
-  "accountStatus": "ACTIVE"
-}
-```
-
-### 💸 **Retiro de Efectivo**
-```bash
-# Ejecutar retiro ATM
-POST /atm/accounts/{accountId}/withdraw
-Content-Type: application/json
-
-{
-  "amount": 500.00,
-  "pin": "1234"
-}
-
-# Respuesta:
-{
-  "success": true,
-  "transactionId": "ATM-2024-0915-001",
-  "newBalance": 14500.00,
-  "dispensedAmount": 500.00
-}
-```
-
-### 📝 **Depósito en Efectivo**
-```bash
-# Ejecutar depósito ATM
-POST /atm/accounts/{accountId}/deposit
-Content-Type: application/json
-
-{
-  "amount": 1000.00,
-  "envelopeId": "ENV-001"
-}
-
-# Respuesta:
-{
-  "success": true,
-  "transactionId": "ATM-DEP-2024-0915-002",
-  "newBalance": 15500.00,
-  "depositedAmount": 1000.00
-}
-```
-
-### 📄 **Recibo de Transacción**
-```bash
-# Generar recibo ATM
-GET /atm/accounts/{accountId}/receipt/{transactionId}
-
-# Respuesta simplificada para impresión:
-{
-  "transactionId": "ATM-2024-0915-001",
-  "date": "2024-09-15T14:30:00Z",
-  "type": "WITHDRAWAL",
-  "amount": 500.00,
-  "balance": 14500.00,
-  "atmId": "ATM-001"
-}
+# Respuesta simplificada para ATM:
+[
+  {
+    "date": "2024-09-15",
+    "amount": -500.00,
+    "type": "WITHDRAWAL",
+    "description": "ATM Withdrawal"
+  }
+]
 ```
 
 ## 🧪 **Ejemplos de Uso**
@@ -146,9 +89,9 @@ GET /atm/accounts/{accountId}/receipt/{transactionId}
 ### 1. Sesión Completa ATM
 ```bash
 # Simular sesión completa de cajero automático
-TOKEN=$(curl -s -X POST http://localhost:8084/auth/token \
+TOKEN=$(curl -s -X POST http://localhost:8083/auth/token \
   -H "Content-Type: application/json" \
-  -d '{"username":"atm","password":"atm123"}' | jq -r '.token')
+  -d '{"user":"atm","channel":"atm"}' | jq -r '.token')
 
 echo "=== SESIÓN ATM COMPLETA ==="
 
@@ -157,24 +100,10 @@ echo "Balance inicial:"
 curl -s -H "Authorization: Bearer $TOKEN" \
   http://localhost:8083/atm/accounts/124/balance | jq '.'
 
-# 2. Validar PIN
-echo "Validando PIN:"
-curl -s -X POST -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  http://localhost:8083/atm/accounts/124/validate-pin \
-  -d '{"pin":"1234"}' | jq '.'
-
-# 3. Ejecutar retiro
-echo "Ejecutando retiro de $500:"
-curl -s -X POST -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  http://localhost:8083/atm/accounts/124/withdraw \
-  -d '{"amount":500.00,"pin":"1234"}' | jq '.'
-
-# 4. Verificar balance final
-echo "Balance final:"
+# 2. Verificar transacciones recientes
+echo "Transacciones recientes:"
 curl -s -H "Authorization: Bearer $TOKEN" \
-  http://localhost:8083/atm/accounts/124/balance | jq '.'
+  http://localhost:8083/atm/accounts/124/transactions | jq '.[0]'
 ```
 
 ### 2. Verificación End-to-End ATM
@@ -183,9 +112,9 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 echo "=== VERIFICACIÓN ATM BFF ==="
 
 # 1. Obtener token ATM
-TOKEN=$(curl -s -X POST http://localhost:8084/auth/token \
+TOKEN=$(curl -s -X POST http://localhost:8083/auth/token \
   -H "Content-Type: application/json" \
-  -d '{"username":"atm","password":"atm123"}' | jq -r '.token')
+  -d '{"user":"atm","channel":"atm"}' | jq -r '.token')
 
 echo "Token ATM obtenido: ${TOKEN:0:50}..."
 
@@ -194,19 +123,10 @@ echo "Balance de cuenta 124:"
 curl -s -H "Authorization: Bearer $TOKEN" \
   http://localhost:8083/atm/accounts/124/balance | jq '.'
 
-# 3. Verificar validación PIN
-echo "Validación PIN:"
-curl -s -X POST -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  http://localhost:8083/atm/accounts/124/validate-pin \
-  -d '{"pin":"1234"}' | jq '.'
-
-# 4. Verificar operación de retiro
-echo "Operación de retiro (simulada):"
-curl -s -X POST -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  http://localhost:8083/atm/accounts/124/withdraw \
-  -d '{"amount":100.00,"pin":"1234"}' | jq '.'
+# 3. Verificar transacciones
+echo "Transacciones de cuenta 124:"
+curl -s -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8083/atm/accounts/124/transactions | jq '.[0]'
 ```
 
 ## 🏗️ **Arquitectura Técnica**
@@ -264,17 +184,14 @@ atm-bff/
 # Verificar estado de cuenta
 curl -H "Authorization: Bearer $TOKEN" \
   http://localhost:8083/atm/accounts/124/balance
-
-# Verificar límites de retiro
-curl -H "Authorization: Bearer $TOKEN" \
-  http://localhost:8083/atm/accounts/124/limits
 ```
 
-### Error: PIN Inválido
+### Error: Token ATM Expirado
 ```bash
-# Intentos restantes de PIN
-curl -H "Authorization: Bearer $TOKEN" \
-  http://localhost:8083/atm/accounts/124/pin-attempts
+# Renovar token específicamente para ATM
+curl -X POST http://localhost:8083/auth/token \
+  -H "Content-Type: application/json" \
+  -d '{"user":"atm","channel":"atm"}'
 ```
 
 ### Debug ATM
@@ -306,17 +223,16 @@ curl http://localhost:8083/actuator/metrics/atm.response.time.avg
 ## 🛡️ **Seguridad ATM**
 
 ### Validaciones Implementadas
-- ✅ **PIN Verification**: Validación de PIN de 4-6 dígitos
-- ✅ **Amount Limits**: Límites de retiro por transacción/día
-- ✅ **Account Status**: Verificación de estado de cuenta activo
-- ✅ **Transaction Limits**: Control de número de transacciones por hora
-- ✅ **Fraud Detection**: Detección básica de patrones fraudulentos
+- ✅ **JWT Authentication**: Tokens específicos para canal ATM
+- ✅ **Channel Validation**: Verificación de canal ATM
+- ✅ **Account Validation**: Verificación de existencia de cuenta
+- ✅ **Data Minimization**: Solo información crítica disponible
 
 ### Auditoría
-- ✅ **Transaction Logging**: Registro completo de todas las operaciones
+- ✅ **Access Logging**: Registro de todos los accesos ATM
+- ✅ **Balance Queries**: Auditoría de consultas de balance
+- ✅ **Transaction Access**: Registro de acceso a transacciones
 - ✅ **Security Events**: Logging de eventos de seguridad
-- ✅ **Failed Attempts**: Registro de intentos fallidos
-- ✅ **Balance Changes**: Auditoría de cambios de balance
 
 ## 🎯 **Rol en Arquitectura BFF**
 
